@@ -28,9 +28,13 @@ def _locked(folder):
 
 def _save(p, items):
     """임시 파일에 다 쓴 뒤 한 번에 바꾼다. 잠근 상태에서만 부른다."""
-    # 이름이 고정이라 꺼진 프로세스가 남긴 임시 파일은 다음 저장 때 덮어쓴다.
+    if p.exists():
+        # os.replace는 읽기 전용 파일도 바꾸므로, 쓸 수 없으면 여기서 PermissionError를 낸다.
+        open(p, "r+b").close()
+    # 꺼진 프로세스가 남긴 임시 파일은 권한이나 링크를 물려받지 않게 지우고 새로 만든다.
     tmp = p.with_name(f".{p.name}.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
+    tmp.unlink(missing_ok=True)
+    with open(tmp, "x", encoding="utf-8") as f:
         if p.exists():
             shutil.copymode(p, tmp)
         f.write(json.dumps(items, ensure_ascii=False))

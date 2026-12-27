@@ -84,3 +84,32 @@ class StoreTest(unittest.TestCase):
         self.assertTrue(link.is_symlink())
         self.assertEqual(len(store.load(self.path)), 1)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    @unittest.skipIf(os.geteuid() == 0, "root는 읽기 전용 파일에도 쓸 수 있다")
+    def test_read_only_file_is_not_changed(self):
+        store.add(self.path, "처음")
+        before = self.path.read_bytes()
+        self.path.chmod(0o444)
+        with self.assertRaises(PermissionError):
+            store.add(self.path, "막혀야 함")
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["t.json"])
+        self.path.chmod(0o644)
+        self.assertEqual(store.add(self.path, "다음")["id"], 2)
+
+    def test_leftover_read_only_temp_does_not_block_add(self):
+        tmp = self.dir / ".t.json.tmp"
+        tmp.write_text("쓰다 만 내용", encoding="utf-8")
+        tmp.chmod(0o444)
+        store.add(self.path, "다음")
+        self.assertEqual([i["title"] for i in store.load(self.path)], ["다음"])
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["t.json"])
+
+    def test_temp_symlink_is_not_followed(self):
+        other = self.dir / "other.txt"
+        other.write_text("그대로", encoding="utf-8")
+        (self.dir / ".t.json.tmp").symlink_to(other)
+        store.add(self.path, "추가")
+        self.assertEqual(other.read_text(encoding="utf-8"), "그대로")
+        self.assertFalse(self.path.is_symlink())
+        self.assertEqual(len(store.load(self.path)), 1)
