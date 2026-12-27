@@ -1,0 +1,86 @@
+import json
+import multiprocessing
+import os
+import signal
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from todo import store
+
+CTX = multiprocessing.get_context("spawn")
+WAIT = 60
+
+
+def add_together(barrier, path, title):
+    barrier.wait(WAIT)
+    store.add(path, title)
+
+
+def add_and_die(path, name):
+    """store가 os의 name 함수를 부르는 순간 자기 프로세스를 강제로 끝낸다."""
+    def die(*args, **kwargs):
+        os.kill(os.getpid(), signal.SIGKILL)
+
+    with mock.patch.object(store.os, name, die):
+        store.add(path, "쓰다가 꺼짐")
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dir = Path(d.name)
+        self.path = self.dir / "t.json"
+
+    def test_add_one(self):
+        item = store.add(self.path, "우유 사기")
+        self.assertEqual(item, {"id": 1, "title": "우유 사기", "done": False})
+        self.assertEqual(store.load(self.path), [item])
+
+    def test_file_format_is_kept(self):
+        store.add(self.path, "우유 사기")
+        self.assertEqual(
+            self.path.read_text(encoding="utf-8"),
+            '[{"id": 1, "title": "우유 사기", "done": false}]',
+        )
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["t.json"])
+
+    def test_concurrent_adds_keep_every_item(self):
+        n = 20
+        barrier = CTX.Barrier(n)
+        titles = [f"할 일 {i}" for i in range(n)]
+        procs = [CTX.Process(target=add_together, args=(barrier, self.path, t)) for t in titles]
+        for p in procs:
+            p.start()
+        for p in procs:
+            p.join(WAIT)
+        self.assertEqual([p.exitcode for p in procs], [0] * n)
+        items = store.load(self.path)
+        self.assertEqual([i["id"] for i in items], list(range(1, n + 1)))
+        self.assertCountEqual([i["title"] for i in items], titles)
+
+    def test_killed_while_writing_keeps_old_content(self):
+        store.add(self.path, "처음")
+        before = self.path.read_bytes()
+        for name in ("fsync", "replace"):
+            with self.subTest(name):
+                p = CTX.Process(target=add_and_die, args=(self.path, name))
+                p.start()
+                p.join(WAIT)
+                self.assertEqual(p.exitcode, -signal.SIGKILL)
+                self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(store.add(self.path, "다음")["id"], 2)
+        self.assertEqual([i["title"] for i in store.load(self.path)], ["처음", "다음"])
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["t.json"])
+
+    def test_symlink_and_mode_are_kept(self):
+        self.path.write_text(json.dumps([]), encoding="utf-8")
+        self.path.chmod(0o600)
+        link = self.dir / "link.json"
+        link.symlink_to(self.path)
+        store.add(link, "링크로 추가")
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(len(store.load(self.path)), 1)
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
