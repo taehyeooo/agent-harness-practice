@@ -18,6 +18,11 @@ def add_together(barrier, path, title):
     store.add(path, title)
 
 
+def done_together(barrier, path, id):
+    barrier.wait(WAIT)
+    store.done(path, id)
+
+
 def add_and_die(path, name):
     """store가 os의 name 함수를 부르는 순간 자기 프로세스를 강제로 끝낸다."""
     def die(*args, **kwargs):
@@ -113,3 +118,41 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(other.read_text(encoding="utf-8"), "그대로")
         self.assertFalse(self.path.is_symlink())
         self.assertEqual(len(store.load(self.path)), 1)
+
+    def test_done_marks_only_that_item(self):
+        for title in ("우유 사기", "빨래", "청소"):
+            store.add(self.path, title)
+        item = store.done(self.path, 2)
+        self.assertEqual(item, {"id": 2, "title": "빨래", "done": True})
+        self.assertEqual([i["done"] for i in store.load(self.path)], [False, True, False])
+
+    def test_done_twice_stays_done(self):
+        store.add(self.path, "빨래")
+        store.done(self.path, 1)
+        before = self.path.read_bytes()
+        self.assertTrue(store.done(self.path, 1)["done"])
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_done_unknown_id_changes_nothing(self):
+        with self.assertRaises(KeyError):
+            store.done(self.path, 1)
+        self.assertFalse(self.path.exists())
+        store.add(self.path, "빨래")
+        before = self.path.read_bytes()
+        for id in (0, -1, 2):
+            with self.subTest(id), self.assertRaises(KeyError):
+                store.done(self.path, id)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_concurrent_done_keeps_every_mark(self):
+        n = 10
+        for i in range(n):
+            store.add(self.path, f"할 일 {i}")
+        barrier = CTX.Barrier(n)
+        procs = [CTX.Process(target=done_together, args=(barrier, self.path, i + 1)) for i in range(n)]
+        for p in procs:
+            p.start()
+        for p in procs:
+            p.join(WAIT)
+        self.assertEqual([p.exitcode for p in procs], [0] * n)
+        self.assertEqual([i["done"] for i in store.load(self.path)], [True] * n)

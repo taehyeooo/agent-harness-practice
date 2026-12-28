@@ -52,3 +52,19 @@ def add(path, title):
         items.append(item)
         _save(p, items)
     return item
+
+
+def done(path, id):
+    """번호가 id인 할 일을 끝냈다고 표시한다. 없는 번호면 KeyError를 낸다."""
+    p = Path(path).resolve()
+    with _locked(p.parent):
+        items = load(p)
+        for item in items:
+            if item["id"] == id:
+                break
+        else:
+            raise KeyError(id)
+        if not item["done"]:
+            item["done"] = True
+            _save(p, items)
+    return item
