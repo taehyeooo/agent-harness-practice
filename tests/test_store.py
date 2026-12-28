@@ -23,6 +23,11 @@ def done_together(barrier, path, id):
     store.done(path, id)
 
 
+def remove_together(barrier, path, id):
+    barrier.wait(WAIT)
+    store.remove(path, id)
+
+
 def add_and_die(path, name):
     """store가 os의 name 함수를 부르는 순간 자기 프로세스를 강제로 끝낸다."""
     def die(*args, **kwargs):
@@ -156,3 +161,50 @@ class StoreTest(unittest.TestCase):
             p.join(WAIT)
         self.assertEqual([p.exitcode for p in procs], [0] * n)
         self.assertEqual([i["done"] for i in store.load(self.path)], [True] * n)
+
+    def test_remove_deletes_only_that_item(self):
+        for title in ("우유 사기", "빨래", "청소"):
+            store.add(self.path, title)
+        item = store.remove(self.path, 2)
+        self.assertEqual(item, {"id": 2, "title": "빨래", "done": False})
+        self.assertEqual(
+            [(i["id"], i["title"]) for i in store.load(self.path)],
+            [(1, "우유 사기"), (3, "청소")],
+        )
+
+    def test_remove_last_item_leaves_empty_list(self):
+        store.add(self.path, "빨래")
+        store.remove(self.path, 1)
+        self.assertEqual(store.load(self.path), [])
+        self.assertEqual(store.add(self.path, "청소")["id"], 1)
+
+    def test_add_after_remove_does_not_repeat_id(self):
+        for title in ("우유 사기", "빨래", "청소"):
+            store.add(self.path, title)
+        store.remove(self.path, 1)
+        self.assertEqual(store.add(self.path, "설거지")["id"], 4)
+        self.assertEqual([i["id"] for i in store.load(self.path)], [2, 3, 4])
+
+    def test_remove_unknown_id_changes_nothing(self):
+        with self.assertRaises(KeyError):
+            store.remove(self.path, 1)
+        self.assertFalse(self.path.exists())
+        store.add(self.path, "빨래")
+        before = self.path.read_bytes()
+        for id in (0, -1, 2):
+            with self.subTest(id), self.assertRaises(KeyError):
+                store.remove(self.path, id)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_concurrent_remove_loses_nothing(self):
+        n = 10
+        for i in range(n + 1):
+            store.add(self.path, f"할 일 {i}")
+        barrier = CTX.Barrier(n)
+        procs = [CTX.Process(target=remove_together, args=(barrier, self.path, i + 1)) for i in range(n)]
+        for p in procs:
+            p.start()
+        for p in procs:
+            p.join(WAIT)
+        self.assertEqual([p.exitcode for p in procs], [0] * n)
+        self.assertEqual([i["id"] for i in store.load(self.path)], [n + 1])

@@ -5,14 +5,15 @@ from todo import store, view
 FILE = "todo.json"
 
 
-def _done(args):
+def _change(command, args):
+    """번호 하나를 받는 명령(done, remove)을 실행한다."""
     try:
         [text] = args
         id = int(text)
     except ValueError:
-        sys.exit("끝낸 할 일의 번호를 하나 적어 주세요: python3 -m todo done 1")
+        sys.exit(f"할 일 번호를 하나 적어 주세요: python3 -m todo {command} 1")
     try:
-        store.done(FILE, id)
+        {"done": store.done, "remove": store.remove}[command](FILE, id)
     except KeyError:
         sys.exit(f"{id}번 할 일이 없습니다.")
 
@@ -20,8 +21,8 @@ def _done(args):
 def main(args):
     if args[:1] == ["add"]:
         store.add(FILE, " ".join(args[1:]))
-    elif args[:1] == ["done"]:
-        _done(args[1:])
+    elif args[:1] in (["done"], ["remove"]):
+        _change(args[0], args[1:])
     print(view.render(store.load(FILE)))
 
 
