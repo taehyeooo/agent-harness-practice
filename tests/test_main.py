@@ -29,20 +29,26 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "남은 일 1개\n2 [ ] 빨래\n끝낸 일 1개\n1 [x] 우유 사기\n")
 
+    def test_undo_moves_item_back_to_left_list(self):
+        self.run_todo("done", "1")
+        r = self.run_todo("undo", "1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, "남은 일 2개\n1 [ ] 우유 사기\n2 [ ] 빨래\n")
+
     def test_remove_deletes_item_from_list(self):
         r = self.run_todo("remove", "1")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "남은 일 1개\n2 [ ] 빨래\n")
 
     def test_unknown_id_is_reported(self):
-        for command in ("done", "remove"):
+        for command in ("done", "undo", "remove"):
             with self.subTest(command):
                 r = self.run_todo(command, "9")
                 self.assertEqual((r.returncode, r.stdout, r.stderr), (1, "", "9번 할 일이 없습니다.\n"))
 
     def test_bad_arguments_show_usage(self):
         before = (self.dir / "todo.json").read_bytes()
-        for command in ("done", "remove"):
+        for command in ("done", "undo", "remove"):
             for args in ([], ["빨래"], ["1", "2"]):
                 with self.subTest(command=command, args=args):
                     r = self.run_todo(command, *args)

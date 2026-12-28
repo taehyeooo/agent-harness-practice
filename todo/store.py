@@ -66,16 +66,25 @@ def _find(items, id):
     raise KeyError(id)
 
 
-def done(path, id):
-    """번호가 id인 할 일을 끝냈다고 표시한다. 없는 번호면 KeyError를 낸다."""
+def _mark(path, id, done):
     p = Path(path).resolve()
     with _locked(p.parent):
         items = load(p)
         item = _find(items, id)
-        if not item["done"]:
-            item["done"] = True
+        if item["done"] != done:
+            item["done"] = done
             _save(p, items)
     return item
+
+
+def done(path, id):
+    """번호가 id인 할 일을 끝냈다고 표시한다. 없는 번호면 KeyError를 낸다."""
+    return _mark(path, id, True)
+
+
+def undo(path, id):
+    """번호가 id인 할 일을 남은 일로 되돌린다. 없는 번호면 KeyError를 낸다."""
+    return _mark(path, id, False)
 
 
 def remove(path, id):
