@@ -1,8 +1,23 @@
+import os
 import sys
+from datetime import datetime
 
 from todo import store, view
 
 FILE = "todo.json"
+
+
+def _add(args):
+    due = None
+    if "--due" in args:
+        at = args.index("--due")
+        try:
+            [text] = args[at + 1:at + 2]
+            due = datetime.strptime(text, "%Y-%m-%d").date()
+        except ValueError:
+            sys.exit('마감일은 연-월-일로 적어 주세요: python3 -m todo add "할 일 제목" --due 2026-12-31')
+        args = args[:at] + args[at + 2:]
+    store.add(FILE, " ".join(args), due)
 
 
 def _change(command, args):
@@ -20,10 +35,12 @@ def _change(command, args):
 
 def main(args):
     if args[:1] == ["add"]:
-        store.add(FILE, " ".join(args[1:]))
+        _add(args[1:])
     elif args[:1] in (["done"], ["remove"]):
         _change(args[0], args[1:])
-    print(view.render(store.load(FILE)))
+    # 파일이나 파이프로 보낼 때는 색 코드가 글자로 섞이지 않게 한다.
+    color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+    print(view.render(store.load(FILE), color=color))
 
 
 main(sys.argv[1:])

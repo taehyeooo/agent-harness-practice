@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from todo import view
 
@@ -29,4 +30,38 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(
             view.render(items),
             "남은 일 2개\n 9 [ ] 우유 사기\n10 [ ] 빨래 널기\n끝낸 일 1개\n 2 [x] 청소",
+        )
+
+
+class DueTest(unittest.TestCase):
+    TODAY = date(2026, 12, 28)
+
+    def render(self, due, done=False, color=True):
+        items = [{**item(1, "빨래", done), "due": due}]
+        return view.render(items, self.TODAY, color).splitlines()[-1]
+
+    def test_overdue_is_red(self):
+        self.assertEqual(
+            self.render("2026-12-27"),
+            "\033[31m1 [ ] 빨래 (마감 2026-12-27, 지남)\033[0m",
+        )
+
+    def test_overdue_without_color_is_told_in_words(self):
+        self.assertEqual(
+            self.render("2026-12-27", color=False), "1 [ ] 빨래 (마감 2026-12-27, 지남)"
+        )
+
+    def test_today_and_later_are_not_overdue(self):
+        for due in ("2026-12-28", "2026-12-29"):
+            with self.subTest(due):
+                self.assertEqual(self.render(due), f"1 [ ] 빨래 (마감 {due})")
+
+    def test_done_item_is_not_overdue(self):
+        self.assertEqual(self.render("2026-12-27", done=True), "1 [x] 빨래 (마감 2026-12-27)")
+
+    def test_only_overdue_line_is_red(self):
+        items = [{**item(1, "빨래"), "due": "2026-12-27"}, item(2, "청소")]
+        self.assertEqual(
+            view.render(items, self.TODAY, True),
+            "남은 일 2개\n\033[31m1 [ ] 빨래 (마감 2026-12-27, 지남)\033[0m\n2 [ ] 청소",
         )
