@@ -48,10 +48,19 @@ def add(path, title):
     p = Path(path).resolve()
     with _locked(p.parent):
         items = load(p)
-        item = {"id": len(items) + 1, "title": title, "done": False}
+        # 지운 할 일이 있으면 개수와 마지막 번호가 다르므로, 가장 큰 번호 다음을 쓴다.
+        id = max((i["id"] for i in items), default=0) + 1
+        item = {"id": id, "title": title, "done": False}
         items.append(item)
         _save(p, items)
     return item
+
+
+def _find(items, id):
+    for item in items:
+        if item["id"] == id:
+            return item
+    raise KeyError(id)
 
 
 def done(path, id):
@@ -59,12 +68,19 @@ def done(path, id):
     p = Path(path).resolve()
     with _locked(p.parent):
         items = load(p)
-        for item in items:
-            if item["id"] == id:
-                break
-        else:
-            raise KeyError(id)
+        item = _find(items, id)
         if not item["done"]:
             item["done"] = True
             _save(p, items)
+    return item
+
+
+def remove(path, id):
+    """번호가 id인 할 일을 지우고 돌려준다. 없는 번호면 KeyError를 낸다."""
+    p = Path(path).resolve()
+    with _locked(p.parent):
+        items = load(p)
+        item = _find(items, id)
+        items.remove(item)
+        _save(p, items)
     return item
