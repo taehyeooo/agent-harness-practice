@@ -10,4 +10,4 @@ class TodoTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "t.json"
             store.add(f, "우유 사기")
-            self.assertEqual(view.render(store.load(f)), "1   우유 사기")
+            self.assertEqual(view.render(store.load(f)), "남은 일 1개\n1 [ ] 우유 사기")
