@@ -43,7 +43,8 @@ def _save(p, items):
     os.replace(tmp, p)
 
 
-def add(path, title):
+def add(path, title, due=None):
+    """할 일을 추가한다. due는 마감일(date)이고, 없으면 파일에 적지 않는다."""
     # 심볼릭 링크면 링크가 아니라 실제 파일을 바꾼다.
     p = Path(path).resolve()
     with _locked(p.parent):
@@ -51,6 +52,8 @@ def add(path, title):
         # 지운 할 일이 있으면 개수와 마지막 번호가 다르므로, 가장 큰 번호 다음을 쓴다.
         id = max((i["id"] for i in items), default=0) + 1
         item = {"id": id, "title": title, "done": False}
+        if due:
+            item["due"] = due.isoformat()
         items.append(item)
         _save(p, items)
     return item

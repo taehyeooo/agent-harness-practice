@@ -1,4 +1,5 @@
 import os
+import pty
 import subprocess
 import sys
 import tempfile
@@ -49,3 +50,42 @@ class CommandTest(unittest.TestCase):
                     self.assertIn(f"python3 -m todo {command} 1", r.stderr)
                     self.assertNotIn("Traceback", r.stderr)
         self.assertEqual((self.dir / "todo.json").read_bytes(), before)
+
+    def test_add_with_due_shows_overdue_without_color_codes(self):
+        self.run_todo("add", "청소", "--due", "9999-12-31")
+        r = self.run_todo("add", "--due", "2000-1-2", "방", "정리")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(
+            r.stdout,
+            "남은 일 4개\n1 [ ] 우유 사기\n2 [ ] 빨래\n"
+            "3 [ ] 청소 (마감 9999-12-31)\n4 [ ] 방 정리 (마감 2000-01-02, 지남)\n",
+        )
+
+    def test_bad_due_is_reported_and_adds_nothing(self):
+        before = (self.dir / "todo.json").read_bytes()
+        for due in ([], ["내일"], ["2026-02-30"], [""]):
+            with self.subTest(due):
+                r = self.run_todo("add", "청소", "--due", *due)
+                self.assertEqual((r.returncode, r.stdout), (1, ""))
+                self.assertIn("--due 2026-12-31", r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual((self.dir / "todo.json").read_bytes(), before)
+
+    def test_terminal_shows_overdue_in_red_unless_no_color(self):
+        self.run_todo("add", "청소", "--due", "2000-01-02")
+        for no_color, expected in (("", True), ("1", False)):
+            with self.subTest(no_color=no_color):
+                master, slave = pty.openpty()
+                self.addCleanup(os.close, master)
+                self.addCleanup(os.close, slave)
+                env = {
+                    **os.environ, "PYTHONPATH": str(ROOT),
+                    "PYTHONIOENCODING": "utf-8", "NO_COLOR": no_color,
+                }
+                subprocess.run(
+                    [sys.executable, "-m", "todo"],
+                    cwd=self.dir, env=env, stdout=slave, check=True, timeout=60,
+                )
+                out = os.read(master, 4096).decode("utf-8")
+                self.assertIn("3 [ ] 청소 (마감 2000-01-02, 지남)", out)
+                self.assertEqual("\033[31m" in out, expected)

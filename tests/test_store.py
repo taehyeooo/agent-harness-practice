@@ -4,6 +4,7 @@ import os
 import signal
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -56,6 +57,12 @@ class StoreTest(unittest.TestCase):
             '[{"id": 1, "title": "우유 사기", "done": false}]',
         )
         self.assertEqual([p.name for p in self.dir.iterdir()], ["t.json"])
+
+    def test_add_with_due(self):
+        item = store.add(self.path, "빨래", date(2026, 12, 31))
+        self.assertEqual(item, {"id": 1, "title": "빨래", "done": False, "due": "2026-12-31"})
+        self.assertEqual(store.load(self.path), [item])
+        self.assertEqual(store.done(self.path, 1)["due"], "2026-12-31")
 
     def test_concurrent_adds_keep_every_item(self):
         n = 20
