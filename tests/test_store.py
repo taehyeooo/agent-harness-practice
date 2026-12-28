@@ -24,6 +24,11 @@ def done_together(barrier, path, id):
     store.done(path, id)
 
 
+def undo_together(barrier, path, id):
+    barrier.wait(WAIT)
+    store.undo(path, id)
+
+
 def remove_together(barrier, path, id):
     barrier.wait(WAIT)
     store.remove(path, id)
@@ -168,6 +173,49 @@ class StoreTest(unittest.TestCase):
             p.join(WAIT)
         self.assertEqual([p.exitcode for p in procs], [0] * n)
         self.assertEqual([i["done"] for i in store.load(self.path)], [True] * n)
+
+    def test_undo_unmarks_only_that_item(self):
+        for title in ("우유 사기", "빨래", "청소"):
+            store.add(self.path, title, date(2026, 12, 31))
+        for id in (1, 2):
+            store.done(self.path, id)
+        item = store.undo(self.path, 2)
+        self.assertEqual(item, {"id": 2, "title": "빨래", "done": False, "due": "2026-12-31"})
+        items = store.load(self.path)
+        self.assertEqual(items[1], item)
+        self.assertEqual([i["done"] for i in items], [True, False, False])
+
+    def test_undo_left_item_changes_nothing(self):
+        store.add(self.path, "빨래")
+        before = self.path.read_bytes()
+        self.assertFalse(store.undo(self.path, 1)["done"])
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_undo_unknown_id_changes_nothing(self):
+        with self.assertRaises(KeyError):
+            store.undo(self.path, 1)
+        self.assertFalse(self.path.exists())
+        store.add(self.path, "빨래")
+        store.done(self.path, 1)
+        before = self.path.read_bytes()
+        for id in (0, -1, 2):
+            with self.subTest(id), self.assertRaises(KeyError):
+                store.undo(self.path, id)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_concurrent_undo_loses_nothing(self):
+        n = 10
+        for i in range(n):
+            store.add(self.path, f"할 일 {i}")
+            store.done(self.path, i + 1)
+        barrier = CTX.Barrier(n)
+        procs = [CTX.Process(target=undo_together, args=(barrier, self.path, i + 1)) for i in range(n)]
+        for p in procs:
+            p.start()
+        for p in procs:
+            p.join(WAIT)
+        self.assertEqual([p.exitcode for p in procs], [0] * n)
+        self.assertEqual([i["done"] for i in store.load(self.path)], [False] * n)
 
     def test_remove_deletes_only_that_item(self):
         for title in ("우유 사기", "빨래", "청소"):
