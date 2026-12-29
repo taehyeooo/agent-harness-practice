@@ -77,6 +77,16 @@ class CommandTest(unittest.TestCase):
                 self.assertNotIn("Traceback", r.stderr)
         self.assertEqual((self.dir / "todo.json").read_bytes(), before)
 
+    def test_blank_title_is_reported_and_adds_nothing(self):
+        before = (self.dir / "todo.json").read_bytes()
+        for args in ([], [""], [" \n"], ["--due", "2026-12-31"], ["", " "]):
+            with self.subTest(args):
+                r = self.run_todo("add", *args)
+                self.assertEqual((r.returncode, r.stdout), (1, ""))
+                self.assertIn('python3 -m todo add "할 일 제목"', r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+        self.assertEqual((self.dir / "todo.json").read_bytes(), before)
+
     def test_terminal_shows_overdue_in_red_unless_no_color(self):
         self.run_todo("add", "청소", "--due", "2000-01-02")
         for no_color, expected in (("", True), ("1", False)):

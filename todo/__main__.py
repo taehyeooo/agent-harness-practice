@@ -17,7 +17,10 @@ def _add(args):
         except ValueError:
             sys.exit('마감일은 연-월-일로 적어 주세요: python3 -m todo add "할 일 제목" --due 2026-12-31')
         args = args[:at] + args[at + 2:]
-    store.add(FILE, " ".join(args), due)
+    title = " ".join(args)
+    if not title.strip():
+        sys.exit('할 일 제목을 적어 주세요: python3 -m todo add "할 일 제목"')
+    store.add(FILE, title, due)
 
 
 def _change(command, args):
